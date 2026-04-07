@@ -1,0 +1,66 @@
+version: "3.9"
+
+# ---------------------------------------------------------------------------
+# RAG Document Q&A — Docker Compose
+# ---------------------------------------------------------------------------
+# Prerequisites:
+#   - Docker Desktop (or Docker Engine + Compose plugin)
+#   - A .env file in this directory (copy from .env.example and fill in keys)
+#
+# Start everything:
+#   docker compose up --build
+#
+# Rebuild a single service:
+#   docker compose up --build api
+# ---------------------------------------------------------------------------
+
+services:
+
+  # --------------------------------------------------------------------------
+  # FastAPI backend
+  # --------------------------------------------------------------------------
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: rag_api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Override persist dir so it points inside the shared volume
+      CHROMA_PERSIST_DIR: /data/chroma_db
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma_data:/data/chroma_db
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # --------------------------------------------------------------------------
+  # Streamlit frontend
+  # --------------------------------------------------------------------------
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+    container_name: rag_ui
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      API_BASE_URL: http://api:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+
+# ---------------------------------------------------------------------------
+# Named volumes
+# ---------------------------------------------------------------------------
+volumes:
+  chroma_data:
+    driver: local
